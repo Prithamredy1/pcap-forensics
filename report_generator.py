@@ -1,0 +1,139 @@
+"""
+report_generator.py - Forensic Incident Report Generator
+"""
+import json
+from datetime import datetime
+
+def generate_report(results, output_path="forensic_report.md"):
+    pcap    = results["pcap_file"]
+    packets = results["total_packets"]
+    beacons = results["beacons"]
+    iocs    = results["iocs"]
+    infected= results["infected_host"]
+    dns     = results["dns_queries"]
+    http    = results["http_requests"]
+    date    = datetime.now().strftime("%d %B %Y %H:%M:%S")
+
+    lines = []
+    lines.append("# Forensic Incident Report")
+    lines.append(f"\n**Classification:** Confidential")
+    lines.append(f"**Date:** {date}")
+    lines.append(f"**Analyst:** Security Researcher")
+    lines.append(f"**PCAP File:** {pcap}")
+    lines.append(f"**Total Packets Analyzed:** {packets:,}")
+    lines.append("\n---\n")
+
+    # Executive Summary
+    lines.append("## Executive Summary\n")
+    lines.append(f"Network forensic analysis was performed on `{pcap}`. ")
+    lines.append(f"Analysis identified **{len(beacons)} potential C2 beacon(s)**, ")
+    lines.append(f"**{len(iocs['ips'])} external IP IOCs**, and ")
+    lines.append(f"**{len(iocs['domains'])} domain IOCs**. ")
+    if beacons:
+        lines.append(f"The most suspicious beacon was to **{beacons[0]['ip']}** ")
+        lines.append(f"with {beacons[0]['connections']} connections at ")
+        lines.append(f"{beacons[0]['avg_interval']}s average interval.")
+    lines.append("\n")
+
+    # Infected Host
+    lines.append("## Infected Host Analysis\n")
+    internal = infected.get("internal_ips", {})
+    macs     = infected.get("mac_addresses", {})
+    if internal:
+        lines.append("| IP Address | Packets | MAC Address |")
+        lines.append("|---|---|---|")
+        for ip, count in list(internal.items())[:5]:
+            mac = macs.get(ip, "Unknown")
+            lines.append(f"| {ip} | {count} | {mac} |")
+    lines.append("")
+
+    # C2 Beaconing
+    lines.append("## C2 Beaconing Detection\n")
+    if beacons:
+        lines.append("| C2 IP | Connections | Avg Interval | Regularity | First Seen |")
+        lines.append("|---|---|---|---|---|")
+        for b in beacons[:10]:
+            lines.append(f"| {b['ip']} | {b['connections']} | {b['avg_interval']}s | {b['regularity']} | {b['first_seen']} |")
+    else:
+        lines.append("No beaconing patterns detected.")
+    lines.append("")
+
+    # IOCs
+    lines.append("## Indicators of Compromise (IOCs)\n")
+    lines.append("### External IP Addresses\n")
+    lines.append("| IP Address |")
+    lines.append("|---|")
+    for ip in iocs["ips"][:20]:
+        lines.append(f"| {ip} |")
+    lines.append("")
+    lines.append("### Domains Contacted\n")
+    lines.append("| Domain |")
+    lines.append("|---|")
+    for domain in iocs["domains"][:20]:
+        lines.append(f"| {domain} |")
+    lines.append("")
+
+    # DNS Analysis
+    lines.append("## DNS Query Analysis\n")
+    lines.append("| Source IP | Query |")
+    lines.append("|---|---|")
+    seen = set()
+    for q in dns[:20]:
+        key = f"{q['src']}_{q['query']}"
+        if key not in seen:
+            seen.add(key)
+            lines.append(f"| {q['src']} | {q['query']} |")
+    lines.append("")
+
+    # HTTP Analysis
+    if http:
+        lines.append("## HTTP Traffic Analysis\n")
+        lines.append("| Source | Destination | Request | User Agent |")
+        lines.append("|---|---|---|---|")
+        for req in http[:10]:
+            method = req["method"][:50]
+            ua     = req["ua"][:40]
+            lines.append(f"| {req['src']} | {req['dst']} | {method} | {ua} |")
+        lines.append("")
+
+    # User Agents
+    if iocs.get("user_agents"):
+        lines.append("## Suspicious User Agents\n")
+        for ua in iocs["user_agents"][:10]:
+            lines.append(f"- `{ua}`")
+        lines.append("")
+
+    # Timeline
+    lines.append("## Attack Timeline\n")
+    lines.append("| Time | Event |")
+    lines.append("|---|---|")
+    if beacons:
+        for b in beacons[:5]:
+            lines.append(f"| {b['first_seen']} | C2 beacon started to {b['ip']} |")
+            lines.append(f"| {b['last_seen']}  | C2 beacon last seen to {b['ip']} |")
+    lines.append("")
+
+    # Recommendations
+    lines.append("## Recommendations\n")
+    recs = [
+        "Isolate the infected host from the network immediately",
+        "Block all identified C2 IP addresses at the firewall",
+        "Block all identified malicious domains at DNS level",
+        "Capture memory dump of infected host for malware analysis",
+        "Review all hosts in the same subnet for similar IOCs",
+        "Reset credentials of all accounts used on infected host",
+        "Scan all hosts with updated antivirus signatures",
+        "Review firewall logs for lateral movement attempts",
+    ]
+    for i, rec in enumerate(recs, 1):
+        lines.append(f"{i}. {rec}")
+    lines.append("")
+
+    lines.append("---")
+    lines.append("\n*This report was generated by the PCAP Forensics Analyzer.*")
+    lines.append("*All analysis was performed in an isolated lab environment.*")
+
+    with open(output_path, "w") as f:
+        f.write("\n".join(lines))
+    print(f"[+] Forensic report saved -> {output_path}")
+    return output_path

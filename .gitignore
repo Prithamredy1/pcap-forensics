@@ -1,0 +1,5 @@
+*.pcap
+*.json
+forensic_report_*.md
+__pycache__/
+*.pyc
